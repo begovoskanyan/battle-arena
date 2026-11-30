@@ -62,6 +62,8 @@ body {
     gap: 8px;
 }
 
+#giftTeamSelect { width: 100%; }
+
 #languageSelect {
     width: 100%;
     padding: 9px;
@@ -2915,11 +2917,10 @@ const gameClock = new THREE.Clock();
 const TF_PARAMS = new URLSearchParams(location.search);
 const TF_URL = `ws://${TF_PARAMS.get('tf') || 'localhost'}:21213/`;
 
-const GIFT_TEAM = {
-    'rose': 'blue',
-    'роза': 'blue',
-    'tiktok': 'red'
-};
+// Блогер выбирает, какой команде отправлять ВСЕ подарки.
+// Выбор сохраняется в браузере после перезагрузки страницы.
+let giftTargetTeam = localStorage.getItem('battleArenaGiftTeam') || 'blue';
+if (!['blue', 'red'].includes(giftTargetTeam)) giftTargetTeam = 'blue';
 
 const GIFT_KIND = {
     'rose': 'soldiers',
@@ -3033,7 +3034,7 @@ function handleGift(p) {
     const repeat = Math.min(MAX_PER_GIFT, Math.max(1, Number(p.repeatCount) || 1));
     
     const giftKey = name.toLowerCase().replace(/[^a-zа-яё]/g, '');
-    const team = GIFT_TEAM[giftKey] || weakerTeam();
+    const team = giftTargetTeam;
     const giftKind = GIFT_KIND[giftKey];
     const tier = giftKind
         ? GIFT_TIERS.find(t => t.kind === giftKind)
@@ -3043,19 +3044,57 @@ function handleGift(p) {
     for (let i = 0; i < repeat; i++) enqueueGift(team, tier, who, name || `${coins}🪙`);
 }
 
-const tfInfo = document.createElement('div');
-tfInfo.className = 'team';
-tfInfo.style.cssText = 'font-size:11px;line-height:1.5;';
-document.getElementById('topPanel').appendChild(tfInfo);
+// Переводы панели TikFinity на все 7 языков игры.
+const giftPanelText = {
+    en: { title: '🎁 Gift team', blue: '🔵 Blue team', red: '🔴 Red team', status: 'TikFinity', connected: 'Connected', disconnected: 'Not connected', selected: 'Selected team', tiers: 'Gift values: soldiers → jeep → truck → artillery → tank → Tesla' },
+    ru: { title: '🎁 Команда для подарков', blue: '🔵 Синяя команда', red: '🔴 Красная команда', status: 'TikFinity', connected: 'Подключён', disconnected: 'Не подключён', selected: 'Выбрана команда', tiers: 'Подарки: солдаты → джип → грузовик → артиллерия → танк → Tesla' },
+    hy: { title: '🎁 Նվերների թիմը', blue: '🔵 Կապույտ թիմ', red: '🔴 Կարմիր թիմ', status: 'TikFinity', connected: 'Միացված է', disconnected: 'Միացված չէ', selected: 'Ընտրված թիմ', tiers: 'Նվերներ՝ զինվորներ → ջիպ → բեռնատար → հրետանի → տանկ → Tesla' },
+    fr: { title: '🎁 Équipe des cadeaux', blue: '🔵 Équipe bleue', red: '🔴 Équipe rouge', status: 'TikFinity', connected: 'Connecté', disconnected: 'Non connecté', selected: 'Équipe choisie', tiers: 'Cadeaux : soldats → jeep → camion → artillerie → char → Tesla' },
+    de: { title: '🎁 Geschenk-Team', blue: '🔵 Blaues Team', red: '🔴 Rotes Team', status: 'TikFinity', connected: 'Verbunden', disconnected: 'Nicht verbunden', selected: 'Ausgewähltes Team', tiers: 'Geschenke: Soldaten → Jeep → LKW → Artillerie → Panzer → Tesla' },
+    'pt-BR': { title: '🎁 Equipe dos presentes', blue: '🔵 Equipe azul', red: '🔴 Equipe vermelha', status: 'TikFinity', connected: 'Conectado', disconnected: 'Desconectado', selected: 'Equipe escolhida', tiers: 'Presentes: soldados → jipe → caminhão → artilharia → tanque → Tesla' },
+    ar: { title: '🎁 فريق الهدايا', blue: '🔵 الفريق الأزرق', red: '🔴 الفريق الأحمر', status: 'TikFinity', connected: 'متصل', disconnected: 'غير متصل', selected: 'الفريق المختار', tiers: 'الهدايا: جنود ← جيب ← شاحنة ← مدفعية ← دبابة ← Tesla' }
+};
+
+const tfPanel = document.createElement('div');
+tfPanel.id = 'giftTeamPanel';
+tfPanel.className = 'team';
+tfPanel.innerHTML = `
+    <div id="giftPanelTitle" style="font-weight:bold;margin:7px 0 5px"></div>
+    <select id="giftTeamSelect" aria-label="Gift team">
+        <option value="blue"></option>
+        <option value="red"></option>
+    </select>
+    <div id="giftTeamSelected" style="margin-top:5px"></div>
+    <div id="tikfinityStatus" style="margin-top:5px"></div>
+    <div id="giftTiersText" style="margin-top:5px;font-size:10px;opacity:.85"></div>
+`;
+document.getElementById('topPanel').appendChild(tfPanel);
+
+const giftTeamSelect = document.getElementById('giftTeamSelect');
+giftTeamSelect.style.cssText = 'width:100%;padding:7px;margin:4px 0;border-radius:7px;border:1px solid #789;background:#253e50;color:white;font-size:12px;';
+
+giftTeamSelect.value = giftTargetTeam;
+giftTeamSelect.addEventListener('change', () => {
+    giftTargetTeam = giftTeamSelect.value === 'red' ? 'red' : 'blue';
+    localStorage.setItem('battleArenaGiftTeam', giftTargetTeam);
+    renderTfInfo();
+});
 
 function renderTfInfo() {
-    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-    const names = team => Object.keys(GIFT_TEAM).filter(k => GIFT_TEAM[k] === team).map(cap).join(', ');
-    const tiers = [...GIFT_TIERS].reverse().map(t => `${t.icon}${t.min || 1}`).join(' ');
-    tfInfo.innerHTML =
-        `${tikfinityConnected ? '🟢' : '🔴'} TikFinity<br>` +
-        `🔵 ${names('blue')}<br>🔴 ${names('red')}<br>${tiers}`;
+    const t = giftPanelText[currentLanguage] || giftPanelText.en;
+    document.getElementById('giftPanelTitle').textContent = t.title;
+    giftTeamSelect.options[0].textContent = t.blue;
+    giftTeamSelect.options[1].textContent = t.red;
+    giftTeamSelect.value = giftTargetTeam;
+    document.getElementById('giftTeamSelected').textContent =
+        `${t.selected}: ${giftTargetTeam === 'blue' ? t.blue : t.red}`;
+    document.getElementById('tikfinityStatus').textContent =
+        `${tikfinityConnected ? '🟢' : '🔴'} ${t.status}: ${tikfinityConnected ? t.connected : t.disconnected}`;
+    document.getElementById('giftTiersText').textContent = t.tiers;
 }
+
+// Синхронизируем язык панели с основным переключателем языка игры.
+document.getElementById('languageSelect').addEventListener('change', renderTfInfo);
 renderTfInfo();
 
 function connectTikFinity() {
