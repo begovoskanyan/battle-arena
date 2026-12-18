@@ -37,19 +37,34 @@ body {
 }
 
 #topPanel {
-    top: 12px;
-    left: 12px;
-    min-width: 225px;
+    top: 8px;
+    left: 8px;
+    min-width: 0;
+    width: 300px;
+    padding: 5px 6px;
+    border-radius: 7px;
+    background: rgba(12, 20, 25, 0.68);
 }
 
 #topPanel h1 {
-    font-size: 21px;
-    margin-bottom: 10px;
+    font-size: 10px;
+    line-height: 1.15;
+    margin-bottom: 3px;
+    white-space: normal;
 }
 
-.team {
-    margin: 6px 0;
-    font-size: 14px;
+#topPanel .team {
+    margin: 2px 0;
+    font-size: 9px;
+    line-height: 1.2;
+}
+
+#languageSelect {
+    width: 100%;
+    padding: 4px 3px;
+    margin: 3px 0;
+    border-radius: 5px;
+    font-size: 9px;
 }
 
 #actions {
@@ -62,7 +77,6 @@ body {
     gap: 8px;
 }
 
-#giftTeamSelect { width: 100%; }
 
 #languageSelect {
     width: 100%;
@@ -213,22 +227,30 @@ button:active {
     }
 
     #topPanel {
-        top: 6px;
-        left: 6px;
+        top: 5px;
+        left: 5px;
         min-width: 0;
-        width: 190px;
-        padding: 8px;
-        border-radius: 9px;
+        width: 108px;
+        padding: 4px 5px;
+        border-radius: 6px;
     }
 
     #topPanel h1 {
-        font-size: 15px;
-        margin-bottom: 5px;
+        font-size: 9px;
+        line-height: 1.1;
+        margin-bottom: 2px;
     }
 
-    .team {
-        font-size: 11px;
-        margin: 4px 0;
+    #topPanel .team {
+        font-size: 8px;
+        line-height: 1.15;
+        margin: 2px 0;
+    }
+
+    #languageSelect {
+        font-size: 8px;
+        padding: 3px 2px;
+        margin: 2px 0;
     }
 
     #languageSelect {
@@ -374,9 +396,10 @@ button, select {
 }
 
 @media (max-width: 380px) {
-    #topPanel { width: 158px; }
-    #topPanel h1 { font-size: 13px; }
-    .team { font-size: 10px; }
+    #topPanel { width: 98px; }
+    #topPanel h1 { font-size: 8px; }
+    #topPanel .team { font-size: 7px; }
+    #languageSelect { font-size: 7px; }
     #actions button { font-size: 10px; padding: 7px 6px; }
     .team-panel {
         grid-template-columns: repeat(3, 38px) !important;
@@ -2765,8 +2788,7 @@ function createTeamPanel(team) {
     document.body.appendChild(panel);
 }
 
-createTeamPanel('blue');
-createTeamPanel('red');
+// Панели ручного вызова войск убраны: войска вызываются только подарками.
 
 function startNewGame() {
     sfx.unlock();
@@ -2807,6 +2829,7 @@ document.getElementById('playAgainButton').addEventListener('click', startNewGam
 let rotationY = 0;
 let cameraDistance = 65;
 let cameraHeight = 40;
+let portraitMode = false;
 let dragging = false;
 let previousX = 0;
 let previousY = 0;
@@ -2857,7 +2880,7 @@ canvas.addEventListener('pointermove', e => {
 
         cameraHeight = Math.max(
             8,
-            Math.min(60, cameraHeight + (e.clientY - oldY) * 0.05)
+            Math.min(portraitMode ? 100 : 60, cameraHeight + (e.clientY - oldY) * 0.05)
         );
     }
 
@@ -2866,7 +2889,7 @@ canvas.addEventListener('pointermove', e => {
 
         cameraDistance = Math.max(
             18,
-            Math.min(150, cameraDistance - (newDistance - previousPinchDistance) * 0.15)
+            Math.min(portraitMode ? 190 : 150, cameraDistance - (newDistance - previousPinchDistance) * 0.15)
         );
 
         previousPinchDistance = newDistance;
@@ -2885,7 +2908,7 @@ canvas.addEventListener('pointercancel', removePointer);
 canvas.addEventListener('wheel', e => {
     cameraDistance = Math.max(
         18,
-        Math.min(150, cameraDistance + e.deltaY * 0.025)
+        Math.min(portraitMode ? 190 : 150, cameraDistance + e.deltaY * 0.025)
     );
 }, { passive: true });
 
@@ -2893,6 +2916,29 @@ function resizeGame() {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
     camera.aspect = width / height;
+    const isPortrait = camera.aspect < 0.80;
+
+    if (isPortrait) {
+        // В вертикальном кадре разворачиваем поле боя на 90 градусов:
+        // синяя и красная базы становятся одна над другой, а не сжимаются
+        // в узкую горизонтальную полоску.
+        if (!portraitMode) {
+            rotationY = Math.PI / 2;
+            cameraDistance = 105;
+            cameraHeight = 68;
+        }
+        camera.fov = 62;
+    } else {
+        if (portraitMode) {
+            rotationY = 0;
+            cameraDistance = 65;
+            cameraHeight = 40;
+        }
+        camera.fov = 52;
+        cameraDistance = Math.min(cameraDistance, 65);
+        cameraHeight = Math.min(cameraHeight, 40);
+    }
+    portraitMode = isPortrait;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     renderer.setPixelRatio(Math.min(
@@ -2917,10 +2963,30 @@ const gameClock = new THREE.Clock();
 const TF_PARAMS = new URLSearchParams(location.search);
 const TF_URL = `ws://${TF_PARAMS.get('tf') || 'localhost'}:21213/`;
 
-// Блогер выбирает, какой команде отправлять ВСЕ подарки.
-// Выбор сохраняется в браузере после перезагрузки страницы.
-let giftTargetTeam = localStorage.getItem('battleArenaGiftTeam') || 'blue';
-if (!['blue', 'red'].includes(giftTargetTeam)) giftTargetTeam = 'blue';
+// Два блогера совместного эфира: подарки направляются по аккаунту-получателю.
+// Важно: TikFinity должен передавать в gift-событии имя получателя/адресата.
+let blueStreamer = (localStorage.getItem('battleArenaBlueStreamer') || '').replace(/^@/, '').trim().toLowerCase();
+let redStreamer = (localStorage.getItem('battleArenaRedStreamer') || '').replace(/^@/, '').trim().toLowerCase();
+// Резервная команда для подарков, в которых TikFinity не передаёт получателя.
+// По умолчанию синяя; пользователь может выбрать красную в панели игры.
+let fallbackGiftTeam = localStorage.getItem('battleArenaFallbackGiftTeam') === 'red' ? 'red' : 'blue';
+
+function giftRecipient(payload) {
+    const candidates = [
+        payload.receiverUsername, payload.receiverUniqueId, payload.receiver,
+        payload.toUser, payload.toUsername, payload.targetUser, payload.targetUsername,
+        payload.anchorUsername, payload.hostUsername, payload.recipient,
+        payload.liveHost, payload.ownerUsername, payload.target
+    ];
+    for (const value of candidates) {
+        if (typeof value === 'string' && value.trim()) return value.replace(/^@/, '').trim().toLowerCase();
+        if (value && typeof value === 'object') {
+            const nested = value.uniqueId || value.username || value.nickname || value.userName;
+            if (nested) return String(nested).replace(/^@/, '').trim().toLowerCase();
+        }
+    }
+    return '';
+}
 
 const GIFT_KIND = {
     'rose': 'soldiers',
@@ -3034,7 +3100,21 @@ function handleGift(p) {
     const repeat = Math.min(MAX_PER_GIFT, Math.max(1, Number(p.repeatCount) || 1));
     
     const giftKey = name.toLowerCase().replace(/[^a-zа-яё]/g, '');
-    const team = giftTargetTeam;
+    const recipient = giftRecipient(p);
+    const explicitTeam = String(p.team || p.targetTeam || p.side || '').toLowerCase();
+    let team = explicitTeam.includes('red') || explicitTeam.includes('крас') ? 'red' :
+               explicitTeam.includes('blue') || explicitTeam.includes('син') ? 'blue' : '';
+    if (!team && recipient) {
+        if (redStreamer && recipient === redStreamer) team = 'red';
+        else if (blueStreamer && recipient === blueStreamer) team = 'blue';
+    }
+    // Если TikFinity не передал получателя, используем явно выбранную
+    // пользователем резервную команду. Это не определяет реального адресата:
+    // все такие подарки пойдут в выбранную сторону, пока получатель отсутствует.
+    if (!team) {
+        team = fallbackGiftTeam;
+        console.warn('В событии TikFinity нет получателя; применена резервная команда:', team, p);
+    }
     const giftKind = GIFT_KIND[giftKey];
     const tier = giftKind
         ? GIFT_TIERS.find(t => t.kind === giftKind)
@@ -3046,51 +3126,78 @@ function handleGift(p) {
 
 // Переводы панели TikFinity на все 7 языков игры.
 const giftPanelText = {
-    en: { title: '🎁 Gift team', blue: '🔵 Blue team', red: '🔴 Red team', status: 'TikFinity', connected: 'Connected', disconnected: 'Not connected', selected: 'Selected team', tiers: 'Gift values: soldiers → jeep → truck → artillery → tank → Tesla' },
-    ru: { title: '🎁 Команда для подарков', blue: '🔵 Синяя команда', red: '🔴 Красная команда', status: 'TikFinity', connected: 'Подключён', disconnected: 'Не подключён', selected: 'Выбрана команда', tiers: 'Подарки: солдаты → джип → грузовик → артиллерия → танк → Tesla' },
-    hy: { title: '🎁 Նվերների թիմը', blue: '🔵 Կապույտ թիմ', red: '🔴 Կարմիր թիմ', status: 'TikFinity', connected: 'Միացված է', disconnected: 'Միացված չէ', selected: 'Ընտրված թիմ', tiers: 'Նվերներ՝ զինվորներ → ջիպ → բեռնատար → հրետանի → տանկ → Tesla' },
-    fr: { title: '🎁 Équipe des cadeaux', blue: '🔵 Équipe bleue', red: '🔴 Équipe rouge', status: 'TikFinity', connected: 'Connecté', disconnected: 'Non connecté', selected: 'Équipe choisie', tiers: 'Cadeaux : soldats → jeep → camion → artillerie → char → Tesla' },
-    de: { title: '🎁 Geschenk-Team', blue: '🔵 Blaues Team', red: '🔴 Rotes Team', status: 'TikFinity', connected: 'Verbunden', disconnected: 'Nicht verbunden', selected: 'Ausgewähltes Team', tiers: 'Geschenke: Soldaten → Jeep → LKW → Artillerie → Panzer → Tesla' },
-    'pt-BR': { title: '🎁 Equipe dos presentes', blue: '🔵 Equipe azul', red: '🔴 Equipe vermelha', status: 'TikFinity', connected: 'Conectado', disconnected: 'Desconectado', selected: 'Equipe escolhida', tiers: 'Presentes: soldados → jipe → caminhão → artilharia → tanque → Tesla' },
-    ar: { title: '🎁 فريق الهدايا', blue: '🔵 الفريق الأزرق', red: '🔴 الفريق الأحمر', status: 'TikFinity', connected: 'متصل', disconnected: 'غير متصل', selected: 'الفريق المختار', tiers: 'الهدايا: جنود ← جيب ← شاحنة ← مدفعية ← دبابة ← Tesla' }
+    en: { title:'🎁 Two Bloggers — Two Armies', blueLabel:'🔵 Blue blogger TikTok account', redLabel:'🔴 Red blogger TikTok account', save:'Save Bloggers', enterWarning:'⚠️ Enter both bloggers’ accounts and click “Save Bloggers”.', distinctWarning:'⚠️ Enter two different blogger accounts.', blueSide:'Blue', redSide:'Red', status:'TikFinity', connected:'Connected', disconnected:'Not connected', tiers:'Gifts: soldiers → jeep → truck → artillery → tank → Tesla', recipient:'The team is determined by the gift recipient.' },
+    ru: { title:'🎁 Два блогера — две армии', blueLabel:'🔵 TikTok аккаунт синего блогера', redLabel:'🔴 TikTok аккаунт красного блогера', save:'Сохранить блогеров', enterWarning:'⚠️ Введи аккаунты обоих блогеров и нажми «Сохранить блогеров».', distinctWarning:'⚠️ Укажи два разных аккаунта блогеров.', blueSide:'синяя', redSide:'красная', status:'TikFinity', connected:'Подключён', disconnected:'Не подключён', tiers:'Подарки: солдаты → джип → грузовик → артиллерия → танк → Tesla', recipient:'Команда определяется по получателю подарка.' },
+    hy: { title:'🎁 Երկու բլոգեր — երկու բանակ', blueLabel:'🔵 Կապույտ բլոգերի TikTok հաշիվը', redLabel:'🔴 Կարմիր բլոգերի TikTok հաշիվը', save:'Պահպանել բլոգերներին', enterWarning:'⚠️ Մուտքագրիր երկու բլոգերների հաշիվները և սեղմիր «Պահպանել բլոգերներին»։', distinctWarning:'⚠️ Մուտքագրիր երկու տարբեր բլոգերների հաշիվներ։', blueSide:'կապույտ', redSide:'կարմիր', status:'TikFinity', connected:'Միացված է', disconnected:'Միացված չէ', tiers:'Նվերներ՝ զինվորներ → ջիպ → բեռնատար → հրետանի → տանկ → Tesla', recipient:'Թիմը որոշվում է նվերի ստացողի հիման վրա։' },
+    fr: { title:'🎁 Deux blogueurs — deux armées', blueLabel:'🔵 Compte TikTok du blogueur bleu', redLabel:'🔴 Compte TikTok du blogueur rouge', save:'Enregistrer les blogueurs', enterWarning:'⚠️ Saisissez les comptes des deux blogueurs et cliquez sur « Enregistrer les blogueurs ».', distinctWarning:'⚠️ Saisissez deux comptes de blogueurs différents.', blueSide:'bleue', redSide:'rouge', status:'TikFinity', connected:'Connecté', disconnected:'Non connecté', tiers:'Cadeaux : soldats → jeep → camion → artillerie → char → Tesla', recipient:'L’équipe est déterminée par le destinataire du cadeau.' },
+    de: { title:'🎁 Zwei Blogger — zwei Armeen', blueLabel:'🔵 TikTok-Konto des blauen Bloggers', redLabel:'🔴 TikTok-Konto des roten Bloggers', save:'Blogger speichern', enterWarning:'⚠️ Gib die Konten beider Blogger ein und klicke auf „Blogger speichern“.', distinctWarning:'⚠️ Gib zwei unterschiedliche Blogger-Konten ein.', blueSide:'blau', redSide:'rot', status:'TikFinity', connected:'Verbunden', disconnected:'Nicht verbunden', tiers:'Geschenke: Soldaten → Jeep → LKW → Artillerie → Panzer → Tesla', recipient:'Das Team wird anhand des Geschenkempfängers bestimmt.' },
+    'pt-BR': { title:'🎁 Dois criadores — dois exércitos', blueLabel:'🔵 Conta TikTok do criador azul', redLabel:'🔴 Conta TikTok do criador vermelho', save:'Salvar criadores', enterWarning:'⚠️ Digite as contas dos dois criadores e clique em “Salvar criadores”.', distinctWarning:'⚠️ Digite duas contas diferentes.', blueSide:'azul', redSide:'vermelha', status:'TikFinity', connected:'Conectado', disconnected:'Desconectado', tiers:'Presentes: soldados → jipe → caminhão → artilharia → tanque → Tesla', recipient:'A equipe é determinada por quem recebe o presente.' },
+    ar: { title:'🎁 مدوّنان — جيشان', blueLabel:'🔵 حساب TikTok للمدوّن الأزرق', redLabel:'🔴 حساب TikTok للمدوّن الأحمر', save:'حفظ حسابَي المدونين', enterWarning:'⚠️ أدخل حسابَي المدونين واضغط على «حفظ حسابَي المدونين».', distinctWarning:'⚠️ أدخل حسابين مختلفين للمدونين.', blueSide:'الأزرق', redSide:'الأحمر', status:'TikFinity', connected:'متصل', disconnected:'غير متصل', tiers:'الهدايا: جنود ← جيب ← شاحنة ← مدفعية ← دبابة ← Tesla', recipient:'يتم تحديد الفريق حسب مستلم الهدية.' }
 };
 
 const tfPanel = document.createElement('div');
 tfPanel.id = 'giftTeamPanel';
 tfPanel.className = 'team';
 tfPanel.innerHTML = `
-    <div id="giftPanelTitle" style="font-weight:bold;margin:7px 0 5px"></div>
-    <select id="giftTeamSelect" aria-label="Gift team">
-        <option value="blue"></option>
-        <option value="red"></option>
+    <div id="giftPanelTitle" style="font-weight:bold;margin:7px 0 5px">🎁 Два блогера — две армии</div>
+    <label id="blueStreamerLabel" style="display:block;font-size:11px;margin-top:5px">🔵 TikTok аккаунт синего блогера</label>
+    <input id="blueStreamerInput" type="text" placeholder="@blue_creator" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px;border-radius:7px;border:1px solid #789;background:#253e50;color:white;font-size:12px">
+    <label id="redStreamerLabel" style="display:block;font-size:11px;margin-top:7px">🔴 TikTok аккаунт красного блогера</label>
+    <input id="redStreamerInput" type="text" placeholder="@red_creator" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px;border-radius:7px;border:1px solid #789;background:#253e50;color:white;font-size:12px">
+    <button id="saveStreamerNames" type="button" style="width:100%;padding:7px;margin-top:7px;border:0;border-radius:7px;cursor:pointer">Сохранить блогеров</button>
+    <label for="fallbackGiftTeamSelect" style="display:block;font-size:11px;margin-top:8px">Если TikFinity не передал получателя:</label>
+    <select id="fallbackGiftTeamSelect" style="width:100%;box-sizing:border-box;padding:6px;border-radius:7px;background:#253e50;color:white;border:1px solid #789;font-size:11px">
+        <option value="blue">🔵 Отправлять в синюю армию</option>
+        <option value="red">🔴 Отправлять в красную армию</option>
     </select>
-    <div id="giftTeamSelected" style="margin-top:5px"></div>
+    <div id="giftTeamSelected" style="margin-top:5px;font-size:11px"></div>
     <div id="tikfinityStatus" style="margin-top:5px"></div>
     <div id="giftTiersText" style="margin-top:5px;font-size:10px;opacity:.85"></div>
 `;
 document.getElementById('topPanel').appendChild(tfPanel);
 
-const giftTeamSelect = document.getElementById('giftTeamSelect');
-giftTeamSelect.style.cssText = 'width:100%;padding:7px;margin:4px 0;border-radius:7px;border:1px solid #789;background:#253e50;color:white;font-size:12px;';
-
-giftTeamSelect.value = giftTargetTeam;
-giftTeamSelect.addEventListener('change', () => {
-    giftTargetTeam = giftTeamSelect.value === 'red' ? 'red' : 'blue';
-    localStorage.setItem('battleArenaGiftTeam', giftTargetTeam);
+const blueStreamerInput = document.getElementById('blueStreamerInput');
+const redStreamerInput = document.getElementById('redStreamerInput');
+const fallbackGiftTeamSelect = document.getElementById('fallbackGiftTeamSelect');
+fallbackGiftTeamSelect.value = fallbackGiftTeam;
+fallbackGiftTeamSelect.addEventListener('change', () => {
+    fallbackGiftTeam = fallbackGiftTeamSelect.value === 'red' ? 'red' : 'blue';
+    localStorage.setItem('battleArenaFallbackGiftTeam', fallbackGiftTeam);
+    document.getElementById('status').textContent = fallbackGiftTeam === 'blue'
+        ? '🎁 Резервная команда для подарков без получателя: синяя.'
+        : '🎁 Резервная команда для подарков без получателя: красная.';
+});
+blueStreamerInput.value = blueStreamer ? '@' + blueStreamer : '';
+redStreamerInput.value = redStreamer ? '@' + redStreamer : '';
+document.getElementById('saveStreamerNames').addEventListener('click', () => {
+    blueStreamer = blueStreamerInput.value.replace(/^@/, '').trim().toLowerCase();
+    redStreamer = redStreamerInput.value.replace(/^@/, '').trim().toLowerCase();
+    if (!blueStreamer || !redStreamer || blueStreamer === redStreamer) {
+        document.getElementById('giftTeamSelected').textContent = (giftPanelText[currentLanguage] || giftPanelText.en).distinctWarning;
+        return;
+    }
+    localStorage.setItem('battleArenaBlueStreamer', blueStreamer);
+    localStorage.setItem('battleArenaRedStreamer', redStreamer);
     renderTfInfo();
+    document.getElementById('giftTeamSelected').textContent = `🔵 @${blueStreamer} — ${ (giftPanelText[currentLanguage] || giftPanelText.en).blueSide } | 🔴 @${redStreamer} — ${ (giftPanelText[currentLanguage] || giftPanelText.en).redSide }`;
 });
 
 function renderTfInfo() {
     const t = giftPanelText[currentLanguage] || giftPanelText.en;
     document.getElementById('giftPanelTitle').textContent = t.title;
-    giftTeamSelect.options[0].textContent = t.blue;
-    giftTeamSelect.options[1].textContent = t.red;
-    giftTeamSelect.value = giftTargetTeam;
-    document.getElementById('giftTeamSelected').textContent =
-        `${t.selected}: ${giftTargetTeam === 'blue' ? t.blue : t.red}`;
+    document.getElementById('blueStreamerLabel').textContent = t.blueLabel;
+    document.getElementById('redStreamerLabel').textContent = t.redLabel;
+    document.getElementById('saveStreamerNames').textContent = t.save;
+    blueStreamerInput.placeholder = currentLanguage === 'ru' ? '@имя_синего' : '@blue_creator';
+    redStreamerInput.placeholder = currentLanguage === 'ru' ? '@имя_красного' : '@red_creator';
     document.getElementById('tikfinityStatus').textContent =
         `${tikfinityConnected ? '🟢' : '🔴'} ${t.status}: ${tikfinityConnected ? t.connected : t.disconnected}`;
-    document.getElementById('giftTiersText').textContent = t.tiers;
+    document.getElementById('giftTiersText').textContent = t.tiers + ' | ' + t.recipient;
+    if (blueStreamer && redStreamer) {
+        document.getElementById('giftTeamSelected').textContent = `🔵 @${blueStreamer} — ${t.blueSide} | 🔴 @${redStreamer} — ${t.redSide}`;
+    } else {
+        document.getElementById('giftTeamSelected').textContent = t.enterWarning;
+    }
 }
 
 // Синхронизируем язык панели с основным переключателем языка игры.
